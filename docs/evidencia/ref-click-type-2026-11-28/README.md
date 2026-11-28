@@ -5,7 +5,8 @@
 **Rama:** `fix/ref-click-type-2026-11-28`, apilada sobre
 `feat/worker-snapshot-2026-11-12` (PR #1 abierto; ya incluye el merge del PR #3).
 **Commit de código:** `ce452a7`.
-**PR:** se registra al abrir el PR (misma rama).
+**PR:** https://github.com/adnduarte/openmuse/pull/4 (base
+`feat/worker-snapshot-2026-11-12`, no `main`).
 
 ## Hallazgo: ¿el snapshot expone coordenadas?
 

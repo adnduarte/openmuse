@@ -48,6 +48,50 @@ export async function createBrowserFixture(options: { host?: string; port?: numb
         '<a href="/other">Next page</a>',
         "</main>",
       ].join("");
+    else if (path === "/ref-target")
+      body = [
+        "<main>",
+        "<h1>Ref target</h1>",
+        '<div style="height:1600px">spacer</div>',
+        '<button id="ref-button">Real target</button>',
+        '<label for="ref-email">Email</label>',
+        '<input id="ref-email" type="email" value="before@example.test">',
+        "</main>",
+        "<script>",
+        "const button = document.getElementById('ref-button');",
+        "const email = document.getElementById('ref-email');",
+        "button.addEventListener('click', (event) => {",
+        "  const rect = button.getBoundingClientRect();",
+        "  document.title = 'click:' + JSON.stringify({",
+        "    trusted: event.isTrusted,",
+        "    x: event.clientX,",
+        "    y: event.clientY,",
+        "    centerX: rect.left + rect.width / 2,",
+        "    centerY: rect.top + rect.height / 2,",
+        "    ref: button.getAttribute('data-juxa-ref'),",
+        "  });",
+        "});",
+        "email.addEventListener('input', (event) => {",
+        "  document.title = 'input:' + JSON.stringify({",
+        "    trusted: event.isTrusted,",
+        "    value: email.value,",
+        "  });",
+        "});",
+        "</script>",
+      ].join("");
+    else if (path === "/covered-target")
+      body = [
+        "<main>",
+        "<h1>Covered target</h1>",
+        '<button id="covered">Covered target</button>',
+        '<div id="cover" style="position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,0.01)"></div>',
+        "</main>",
+        "<script>",
+        "document.getElementById('covered').addEventListener('click', () => {",
+        "  document.title = 'clicked-covered';",
+        "});",
+        "</script>",
+      ].join("");
     else if (path === "/large?size=100000") body = "x".repeat(100_000);
     else if (path === "/large?size=100001") body = "x".repeat(100_001);
     else if (path === "/seed")

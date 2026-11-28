@@ -5,6 +5,7 @@ import { WorkerError } from "../src/errors.ts";
 import {
   ATRIBUTO_REF_DOM,
   PATRON_REF_SNAPSHOT,
+  resolverObjetivoRef,
   resolverSelectorRef,
   selectorRefDom,
   validarEntradaRef,
@@ -36,6 +37,22 @@ test("ref→selector usa exactamente data-juxa-ref y el contrato de W1", () => {
   assert.equal(
     resolverSelectorRef({ ref: REF, snapshotId: 4 }, state),
     `[data-juxa-ref="${REF}"]`,
+  );
+});
+
+test("resolverObjetivoRef devuelve el ref opaco junto con su selector interno", () => {
+  assert.deepEqual(resolverObjetivoRef({ ref: REF, snapshotId: 4 }, state), {
+    ref: REF,
+    selector: `[data-juxa-ref="${REF}"]`,
+  });
+  assert.equal(resolverObjetivoRef({ type: "scroll", deltaY: 100 }, state), null);
+  assert.equal(
+    codeOf(() => resolverObjetivoRef({ ref: REF, snapshotId: 3 }, state)),
+    "SNAPSHOT_STALE",
+  );
+  assert.equal(
+    codeOf(() => resolverObjetivoRef({ ref: "e0000000000000000", snapshotId: 4 }, state)),
+    "REF_NOT_FOUND",
   );
 });
 

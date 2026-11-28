@@ -1,6 +1,6 @@
 import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import type { BrowserContext, CDPSession, Page } from "playwright";
+import type { BrowserContext, CDPSession, Locator, Page } from "playwright";
 import {
   capturePdfDownload,
   MAX_DOWNLOAD_BYTES,
@@ -10,10 +10,11 @@ import {
 import { WorkerError } from "./errors.ts";
 import { validatePublicUrl } from "./network.ts";
 import { startEgressProxy } from "./proxy.ts";
+import { centroBoundingBox } from "./ref-geometry.ts";
 import { buildSnapshotWithTargets, type SnapshotAxNode, type SnapshotTarget } from "./snapshot.ts";
 import {
   ATRIBUTO_REF_DOM,
-  resolverSelectorRef,
+  resolverObjetivoRef,
   type SnapshotRefState,
 } from "./snapshot-refs.ts";
 
@@ -110,7 +111,9 @@ export async function createBrowserManager(
     const marcados = new Set<string>();
     // Fixed worker script; it never accepts caller HTML or selectors.
     await page.evaluate((attr) => {
-      document.querySelectorAll(`[${attr}]`).forEach((node) => node.removeAttribute(attr));
+      document.querySelectorAll(`[${attr}]`).forEach((node) => {
+        node.removeAttribute(attr);
+      });
     }, ATRIBUTO_REF_DOM);
     await cdp.send("DOM.enable").catch(() => {});
     for (const target of targets) {
@@ -136,11 +139,93 @@ export async function createBrowserManager(
     return marcados;
   }
 
+  /**
+   * Resolves a snapshot ref to a real click point: scrolls the marked element
+   * into view, measures its bounding box and verifies that the center of that
+   * box belongs to the same element (no overlay, no off-screen target).
+   *
+   * The returned `position` is relative to the element's padding box, which is
+   * what Playwright's `locator.click({ position })` expects. Using locator
+   * click (instead of raw mouse events) keeps Playwright's auto-wait for a
+   * navigation triggered by the click, so the next request never reads a
+   * document that is still being replaced.
+   */
+  async function resolverCentroRef(
+    page: Page,
+    locator: Locator,
+    ref: string,
+  ): Promise<{
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+    position: { x: number; y: number };
+  }> {
+    try {
+      await locator.scrollIntoViewIfNeeded({ timeout: 10_000 });
+    } catch {
+      throw new WorkerError(
+        "REF_NOT_ACTIONABLE",
+        "The element could not be scrolled into view; request a new snapshot.",
+        409,
+      );
+    }
+    const box = await locator.boundingBox({ timeout: 10_000 }).catch(() => null);
+    const viewport = page.viewportSize() ?? { width: 1280, height: 800 };
+    const center = centroBoundingBox(box, viewport);
+    if (!box || !center)
+      throw new WorkerError(
+        "REF_NOT_ACTIONABLE",
+        "The element has no visible area inside the viewport; request a new snapshot.",
+        409,
+      );
+    // Playwright's click position is relative to the padding box, so discount
+    // the top/left border from the border-box center measured above.
+    const borders = await locator
+      .evaluate((element) => {
+        const style = getComputedStyle(element);
+        return {
+          left: Number.parseFloat(style.borderLeftWidth) || 0,
+          top: Number.parseFloat(style.borderTopWidth) || 0,
+        };
+      })
+      .catch(() => ({ left: 0, top: 0 }));
+    // Fixed worker script: it only checks whether the center of the bounding
+    // box reaches the element marked with this opaque ref. It never evaluates
+    // caller code or a caller selector.
+    const alcanzable = await page
+      .evaluate(
+        ({ attr, targetRef, x, y }) => {
+          const hit = document.elementFromPoint(x, y);
+          return hit instanceof Element && hit.closest(`[${attr}="${targetRef}"]`) !== null;
+        },
+        { attr: ATRIBUTO_REF_DOM, targetRef: ref, x: center.x, y: center.y },
+      )
+      .catch(() => false);
+    if (!alcanzable)
+      throw new WorkerError(
+        "REF_NOT_ACTIONABLE",
+        "The center of the element is covered or unreachable; request a new snapshot.",
+        409,
+      );
+    return {
+      x: center.x,
+      y: center.y,
+      width: box.width,
+      height: box.height,
+      position: {
+        x: center.x - box.x - borders.left,
+        y: center.y - box.y - borders.top,
+      },
+    };
+  }
+
   /** Runs a click/type/key action against a ref already resolved to a selector. */
   async function accionarPorRef(
     page: Page,
     input: Record<string, unknown>,
     selector: string,
+    ref: string,
   ): Promise<void> {
     const { type } = input;
     // `tecla` is the harness wire name for the same field.
@@ -168,15 +253,44 @@ export async function createBrowserManager(
             "INVALID_INPUT",
             "Click by ref does not accept x/y coordinates.",
           );
-        await locator.click({ timeout: 10_000 });
+        // Real pointer click at the center of the element's bounding box.
+        const point = await resolverCentroRef(page, locator, ref);
+        await locator.click({
+          position: point.position,
+          timeout: 10_000,
+        });
         return;
       }
       if (type === "text") {
         const text = input.text ?? input.texto;
         if (typeof text !== "string" || text.length > 10_000)
           throw new WorkerError("INVALID_INPUT", "Text input is limited to 10,000 characters.");
-        await locator.fill(text);
-        if (input.enviar === true || input.enter === true) await locator.press("Enter");
+        const aceptaTexto = await locator.evaluate((element) => {
+          if (element instanceof HTMLTextAreaElement)
+            return !element.matches(":disabled") && !element.readOnly;
+          if (element instanceof HTMLElement && element.isContentEditable) return true;
+          if (!(element instanceof HTMLInputElement)) return false;
+          if (element.matches(":disabled") || element.readOnly) return false;
+          return ["email", "number", "password", "search", "tel", "text", "url"].includes(
+            element.type.toLowerCase(),
+          );
+        });
+        if (!aceptaTexto)
+          throw new WorkerError(
+            "REF_NOT_ACTIONABLE",
+            "The element does not accept text input; request a new snapshot.",
+            409,
+          );
+        // Real pointer focus at the center, then real keyboard input. The
+        // select-all keeps the legacy replace semantics of `text` by ref.
+        const point = await resolverCentroRef(page, locator, ref);
+        await locator.click({
+          position: point.position,
+          timeout: 10_000,
+        });
+        await page.keyboard.press("ControlOrMeta+A");
+        await page.keyboard.insertText(text);
+        if (input.enviar === true || input.enter === true) await page.keyboard.press("Enter");
         return;
       }
       if (type === "key") {
@@ -347,6 +461,11 @@ export async function createBrowserManager(
       for (const old of context.pages()) await old.close();
       const page = await context.newPage();
       page.setDefaultTimeout(10_000);
+      // Any main-frame navigation invalidates the refs produced by the old
+      // page, including navigations that start after an action returned.
+      page.on("framenavigated", (frame) => {
+        if (frame === page.mainFrame()) snapshots.delete(id);
+      });
       const instance: Running = { context, page, touched: Date.now(), pending: new Set() };
       running.set(id, instance);
       context.on("page", (popup) => {
@@ -497,10 +616,10 @@ export async function createBrowserManager(
       serial(id, async () => {
         const { page } = active(id);
         const { type, x, y, key, text, deltaY } = input;
-        const selector = resolverSelectorRef(input, snapshots.get(id));
+        const objetivo = resolverObjetivoRef(input, snapshots.get(id));
         const before = page.url();
-        if (selector) {
-          await accionarPorRef(page, input, selector);
+        if (objetivo) {
+          await accionarPorRef(page, input, objetivo.selector, objetivo.ref);
         } else if (
           type === "click" &&
           typeof x === "number" &&

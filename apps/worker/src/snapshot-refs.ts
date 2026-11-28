@@ -35,6 +35,12 @@ export interface RefSnapshotInput {
   snapshotId: number;
 }
 
+/** Opaque ref plus the internal selector resolved for it. */
+export interface RefObjetivo {
+  ref: string;
+  selector: string;
+}
+
 function errorEntrada(message: string): WorkerError {
   return new WorkerError("INVALID_INPUT", message);
 }
@@ -69,15 +75,15 @@ export function selectorRefDom(ref: string): string {
 }
 
 /**
- * Resolves `ref` + `snapshotId` to a Playwright selector.
+ * Resolves `ref` + `snapshotId` to the opaque ref and its internal selector.
  *
  * Returns `null` when the input does not carry a ref. Any inconsistency throws
  * a `WorkerError`; the caller must not act on the page in that case.
  */
-export function resolverSelectorRef(
+export function resolverObjetivoRef(
   input: Record<string, unknown>,
   state: SnapshotRefState | undefined,
-): string | null {
+): RefObjetivo | null {
   const target = validarEntradaRef(input);
   if (!target) return null;
   if (!state || state.snapshotId !== target.snapshotId)
@@ -92,5 +98,17 @@ export function resolverSelectorRef(
       "The ref does not belong to the current snapshot.",
       409,
     );
-  return selectorRefDom(target.ref);
+  return { ref: target.ref, selector: selectorRefDom(target.ref) };
+}
+
+/**
+ * Resolves `ref` + `snapshotId` to a Playwright selector.
+ *
+ * Kept as the selector-only entry point used by existing callers and tests.
+ */
+export function resolverSelectorRef(
+  input: Record<string, unknown>,
+  state: SnapshotRefState | undefined,
+): string | null {
+  return resolverObjetivoRef(input, state)?.selector ?? null;
 }

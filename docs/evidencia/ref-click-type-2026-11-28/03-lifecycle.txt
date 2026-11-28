@@ -1,0 +1,17 @@
+$ PLAYWRIGHT_BROWSERS_PATH=/Users/adnduarte/juxa-pw-browsers node --experimental-strip-types --test apps/worker/tests/lifecycle.test.ts
+✔ real Chromium cleans failed profiles and restores a saved UUID after worker restart (907.554083ms)
+✔ real worker API preserves fixture downloads and browser storage across process restart (1864.334084ms)
+✔ real worker clicks the center of the ref bounding box and types through the keyboard (338.327083ms)
+ℹ click by ref: {"trusted":true,"x":48,"y":781,"centerX":48.609375,"centerY":781.9375,"ref":"ec7b8434fef2d8259"}
+ℹ type by ref: {"trusted":true,"value":"after@example.test"}
+✔ real worker refuses to click a ref whose center is covered (256.773708ms)
+✔ real worker resolves ref+snapshotId to data-juxa-ref and fails closed (409.504333ms)
+ℹ tests 5
+ℹ suites 0
+ℹ pass 5
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 3866.418084
+exit=0

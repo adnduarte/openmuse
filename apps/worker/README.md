@@ -46,7 +46,9 @@ Inputs:
 { "type": "key", "ref": "e0123456789abcdef", "snapshotId": 7, "key": "Enter" }
 ```
 
-`ref` and `snapshotId` always travel together. The worker resolves the pair only against the latest snapshot of that session and acts on the single element marked internally with `data-juxa-ref`; it never accepts a selector, script or evaluation from the caller. A stale `snapshotId` (`SNAPSHOT_STALE`), a ref from another snapshot (`REF_NOT_FOUND`) or an ambiguous match (`REF_AMBIGUOUS`) fails closed without touching the page. Navigation invalidates the snapshot. `text` accepts the alias `texto`, `key` accepts the alias `tecla`, and `enter: true` (alias `enviar`) presses Enter after filling.
+`ref` and `snapshotId` always travel together. The worker resolves the pair only against the latest snapshot of that session and acts on the single element marked internally with `data-juxa-ref`; it never accepts a selector, script or evaluation from the caller. A stale `snapshotId` (`SNAPSHOT_STALE`), a ref from another snapshot (`REF_NOT_FOUND`) or an ambiguous match (`REF_AMBIGUOUS`) fails closed without touching the page. Navigation invalidates the snapshot.
+
+Ref actions resolve geometry at action time: the worker scrolls the marked element into view, measures its bounding box, checks that the center of the box reaches that same element (no overlay and no off-screen target), and dispatches a real pointer click at that center. `text` clicks the center to focus, selects the current content and types through the keyboard; `key` focuses the element and presses the key. A zero-size element, a center outside the 1280 × 800 viewport, a covered center or a non-editable target fails closed with `REF_NOT_ACTIONABLE` without clicking. The snapshot itself exposes opaque `ref`s, not coordinates. `text` accepts the alias `texto`, `key` accepts the alias `tecla`, and `enter: true` (alias `enviar`) presses Enter after typing.
 
 Supported keys: Enter, Tab, Escape, Backspace, Delete, arrow keys, Home, End, PageUp, PageDown, Control+a, Meta+a, Shift+Tab. Text input is limited to 10,000 characters; scrolling to ±5,000 pixels per request. Popups and dialogs are dismissed; service workers and WebSockets are disabled. Sites requiring those features may not work yet.
 
@@ -76,8 +78,8 @@ This is application-enforced egress policy, not a kernel firewall or a guarantee
 # Repository security and API tests, without starting Chromium:
 pnpm exec tsx --test tests/browser.test.ts
 
-# Snapshot bounds/refs without starting Chromium:
-node --experimental-strip-types --test apps/worker/tests/snapshot.test.ts apps/worker/tests/snapshot-refs.test.ts
+# Snapshot bounds/refs/geometry without starting Chromium:
+node --experimental-strip-types --test apps/worker/tests/snapshot.test.ts apps/worker/tests/snapshot-refs.test.ts apps/worker/tests/ref-geometry.test.ts
 
 # Worker types after npm ci in apps/worker:
 npm --prefix apps/worker run typecheck

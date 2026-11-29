@@ -1,0 +1,6 @@
+$ npm --prefix apps/worker run typecheck
+
+> @openmuse/browser-worker@0.1.0 typecheck
+> tsc --noEmit
+
+exit=0

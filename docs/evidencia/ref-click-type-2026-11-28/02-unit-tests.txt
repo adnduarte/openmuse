@@ -1,0 +1,35 @@
+$ npm --prefix apps/worker run test:snapshot
+
+> @openmuse/browser-worker@0.1.0 test:snapshot
+> node --experimental-strip-types --test tests/snapshot.test.ts tests/snapshot-refs.test.ts tests/ref-geometry.test.ts
+
+✔ centro de un bounding-box visible (0.676375ms)
+✔ un box parcialmente recortado sigue siendo accionable si su centro está dentro (0.139208ms)
+✔ box ausente, sin área o con valores no finitos no es accionable (0.173ms)
+✔ un centro fuera del viewport no es accionable (0.131334ms)
+✔ un viewport inválido no produce un punto de acción (0.113458ms)
+✔ sin ref ni snapshotId no hay resolución (entradas legacy intactas) (0.411667ms)
+✔ ref→selector usa exactamente data-juxa-ref y el contrato de W1 (0.117917ms)
+✔ resolverObjetivoRef devuelve el ref opaco junto con su selector interno (0.38975ms)
+✔ ref y snapshotId deben viajar juntos (0.060375ms)
+✔ rechaza refs que no son opacos e+16 hex (sin selectores ni rutas) (0.088375ms)
+✔ rechaza snapshotId no entero o negativo (0.070458ms)
+✔ snapshot vencido o ausente → SNAPSHOT_STALE (fail-closed) (0.672083ms)
+✔ ref ajeno al snapshot vigente → REF_NOT_FOUND (0.114042ms)
+✔ un snapshot nuevo reemplaza los refs anteriores (0.143208ms)
+✔ snapshot maps accessible roles/names and ignores structural nodes (1.647917ms)
+✔ refs are opaque, stable and distinct for repeated role/name pairs (0.556584ms)
+✔ snapshot caps the number of elements and reports truncation (1.221166ms)
+✔ snapshot caps long names and the serialized byte budget (0.939375ms)
+✔ unnamed interactive roles stay; unnamed non-interactive roles do not (0.085917ms)
+✔ buildSnapshotWithTargets maps refs to backend DOM nodes without leaking ids (0.134167ms)
+✔ buildSnapshotWithTargets rejects non-positive or fractional backend ids (0.06675ms)
+ℹ tests 21
+ℹ suites 0
+ℹ pass 21
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 82.884083
+exit=0

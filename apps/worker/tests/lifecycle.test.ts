@@ -180,6 +180,150 @@ test("real worker API preserves fixture downloads and browser storage across pro
   }
 });
 
+function logDelTitulo(title: string, prefijo: string): Record<string, unknown> {
+  assert.ok(title.startsWith(prefijo), `unexpected page title: ${title}`);
+  return JSON.parse(title.slice(prefijo.length)) as Record<string, unknown>;
+}
+
+test("real worker clicks the center of the ref bounding box and types through the keyboard", {
+  timeout: 90_000,
+}, async (t) => {
+  const fixture = await createBrowserFixture();
+  t.after(async () => {
+    try {
+      await fixture.close();
+    } finally {
+      assert.deepEqual(fixture.unexpected, []);
+    }
+  });
+  const dataDir = await mkdtemp(join(tmpdir(), "openmuse-browser-geometry-"));
+  const id = randomUUID();
+  let browser: Awaited<ReturnType<typeof createBrowserManager>> | undefined;
+  try {
+    browser = await createBrowserManager({ dataDir }, fixture.createProxy);
+    await browser.create(id, `${fixtureOrigin}/ref-target`);
+    const snapshot = await browser.snapshot(id);
+    const button = snapshot.elements.find(
+      (element) => element.role === "button" && element.name === "Real target",
+    );
+    assert(button, "the snapshot must expose the off-screen button");
+    const email = snapshot.elements.find(
+      (element) => element.role === "textbox" && element.name === "Email",
+    );
+    assert(email, "the snapshot must expose the email field");
+
+    // The button starts below the fold: the worker must scroll it into view
+    // and click the real center of its bounding box, not run element.click().
+    await browser.input(id, {
+      type: "click",
+      ref: button.ref,
+      snapshotId: snapshot.snapshotId,
+    });
+    const clickLog = logDelTitulo((await browser.read(id)).title, "click:") as {
+      trusted: boolean;
+      x: number;
+      y: number;
+      centerX: number;
+      centerY: number;
+      ref: string;
+    };
+    assert.equal(clickLog.trusted, true, "click must be a real browser input event");
+    assert.equal(clickLog.ref, button.ref);
+    assert.ok(
+      Math.abs(clickLog.x - clickLog.centerX) <= 1,
+      `click x=${clickLog.x} is not the center x=${clickLog.centerX}`,
+    );
+    assert.ok(
+      Math.abs(clickLog.y - clickLog.centerY) <= 1,
+      `click y=${clickLog.y} is not the center y=${clickLog.centerY}`,
+    );
+    assert.ok(
+      clickLog.centerY > 0 && clickLog.centerY < 800,
+      `the element must be scrolled into the viewport (centerY=${clickLog.centerY})`,
+    );
+    t.diagnostic(`click by ref: ${JSON.stringify(clickLog)}`);
+
+    // A non-editable element is rejected before any pointer or keyboard input.
+    await assert.rejects(
+      browser.input(id, {
+        type: "text",
+        ref: button.ref,
+        snapshotId: snapshot.snapshotId,
+        text: "nope",
+      }),
+      { code: "REF_NOT_ACTIONABLE" },
+    );
+
+    // Type focuses the real center and sends real keyboard input; the field
+    // is pre-filled, so select-all must keep the replace semantics.
+    await browser.input(id, {
+      type: "text",
+      ref: email.ref,
+      snapshotId: snapshot.snapshotId,
+      text: "after@example.test",
+    });
+    const inputLog = logDelTitulo((await browser.read(id)).title, "input:") as {
+      trusted: boolean;
+      value: string;
+    };
+    assert.equal(inputLog.trusted, true, "typing must be real keyboard input");
+    assert.equal(inputLog.value, "after@example.test");
+    t.diagnostic(`type by ref: ${JSON.stringify(inputLog)}`);
+  } finally {
+    try {
+      await browser?.close();
+    } finally {
+      await rm(dataDir, { recursive: true, force: true });
+      await rm(join("/tmp", `openmuse-downloads-${id}`), { recursive: true, force: true });
+    }
+  }
+});
+
+test("real worker refuses to click a ref whose center is covered", {
+  timeout: 90_000,
+}, async (t) => {
+  const fixture = await createBrowserFixture();
+  t.after(async () => {
+    try {
+      await fixture.close();
+    } finally {
+      assert.deepEqual(fixture.unexpected, []);
+    }
+  });
+  const dataDir = await mkdtemp(join(tmpdir(), "openmuse-browser-covered-"));
+  const id = randomUUID();
+  let browser: Awaited<ReturnType<typeof createBrowserManager>> | undefined;
+  try {
+    browser = await createBrowserManager({ dataDir }, fixture.createProxy);
+    await browser.create(id, `${fixtureOrigin}/covered-target`);
+    const snapshot = await browser.snapshot(id);
+    const button = snapshot.elements.find(
+      (element) => element.role === "button" && element.name === "Covered target",
+    );
+    assert(button, "the snapshot must expose the covered button");
+    await assert.rejects(
+      browser.input(id, {
+        type: "click",
+        ref: button.ref,
+        snapshotId: snapshot.snapshotId,
+      }),
+      { code: "REF_NOT_ACTIONABLE" },
+    );
+    assert.equal(
+      (await browser.read(id)).title,
+      fixtureTitle,
+      "a covered target must not receive any click",
+    );
+  } finally {
+    try {
+      await browser?.close();
+    } finally {
+      await rm(dataDir, { recursive: true, force: true });
+      await rm(join("/tmp", `openmuse-downloads-${id}`), { recursive: true, force: true });
+    }
+  }
+});
+
 test("real worker resolves ref+snapshotId to data-juxa-ref and fails closed", {
   timeout: 90_000,
 }, async (t) => {

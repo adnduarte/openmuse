@@ -7,8 +7,12 @@ const worker = await createWorkerServer({
   maxSessions: 3,
   idleTimeoutMs: 30 * 60_000,
 });
-worker.server.listen(8790, process.env.WORKER_HOST ?? "127.0.0.1", () => {
-  console.log("OpenMuse browser worker listening on port 8790");
+// Cloud Run injects PORT (8790 for this service); keep 8790 for Compose/local.
+const port = Number(process.env.PORT ?? 8790);
+if (!Number.isInteger(port) || port < 1 || port > 65535)
+  throw new Error("PORT must be an integer between 1 and 65535.");
+worker.server.listen(port, process.env.WORKER_HOST ?? "127.0.0.1", () => {
+  console.log(`OpenMuse browser worker listening on port ${port}`);
 });
 let stopping = false;
 async function stop() {
